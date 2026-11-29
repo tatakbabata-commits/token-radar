@@ -58,9 +58,11 @@ function checkBoard(out) {
       typeof step === 'string' && step.trim().length >= 20 && step.trim().length <= 600
       && step.includes('Cost: ') && step.includes('Time: ')
     )), row.slug);
+    assert.ok(row.farm_steps.some((step) => /\bCost: [^.]*\$\d+(?:\.\d{2})?\b/.test(step)), `${row.slug} has a USD cost estimate`);
+    assert.ok(row.farm_steps.some((step) => /\bTime: \d+ (?:minutes per week|weeks)\b/.test(step)), `${row.slug} has a recurring time estimate`);
   }
   assert.ok(rows[0].implied_value_usd > rows.at(-1).implied_value_usd, 'implied values vary');
-  console.log(`PASS  Board: ${rows.length} ranked rows, ${watchlist.size}/${watchlist.size} watchlist coverage, ordered integer values, six farm steps per row`);
+  console.log(`PASS  Board: ${rows.length} ranked rows, ${watchlist.size}/${watchlist.size} watchlist coverage, ordered integer values, six farm steps per row with cost and time estimates`);
   return rows;
 }
 

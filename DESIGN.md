@@ -41,22 +41,22 @@ Multiply the base by momentum, maturity, and breadth, round to whole dollars, an
 
 ## 4. Farm plans
 
-Each of the six steps includes an action, estimated cost, and time. Generate them from the protocol's category, first chain, TVL, and age:
+Each of the six steps includes an action, estimated cost, and time. The protocol's category sets the actions, estimated transaction counts, and weekly schedule. The first listed chain selects a fixed per-transaction fee allowance, with a $2 fallback. TVL sets the capital budget at $250 from $5 billion, $150 from $1 billion, $100 from $100 million, and $50 below that.
 
-1. Set up a dedicated wallet and keep the recovery phrase offline.
-2. Open a category-appropriate position. Lending uses supply and repayment where available, DEXs use pool liquidity, derivatives use a small hedge, and yield or curator protocols use vaults. Capital tiers are $250 at $5 billion TVL, $150 at $1 billion, $100 at $100 million, and $50 below that. Setup and recurring estimates use the first chain's gas allowance.
-3. Make one supported follow-up action per week and record the cost and time.
-4. Keep a position or receipt for 60 days below 180 days of age, 45 days below 365 days or when age is missing, and 30 days thereafter.
-5. Check the protocol's official rewards page before withdrawing. Use its published claim link.
-6. Record wallet address, dates, and transaction hashes in a farm log.
+1. Find the official app and set up a dedicated wallet. Keep the recovery phrase offline and check the app's fee quote.
+2. Open a category-appropriate position if the terms fit the budget. For example, lending uses asset supply, DEXs use pool liquidity, and curator protocols use vaults. Categories without a position template use a no-capital preview or test action.
+3. Follow the category's weekly check or action for the stated number of weeks. The step lists the minutes per week and any transaction allowance.
+4. Check the official app for rewards, eligible actions, and claim dates.
+5. Close or review the position at the end of the schedule and account for any settlement wait.
+6. Log the wallet, dates, transaction hashes or quotes, and actual fees.
 
-Costs and hold periods are planning estimates. The snapshot has no reward or eligibility fields.
+Costs and time commitments are planning estimates. The snapshot has no fee quotes, rewards, or eligibility fields.
 
 ## 5. Dashboard
 
 The dark radar theme uses green for value and positive movement and amber for watchlist markers. The statistics bar shows board size, coverage, above-floor coverage, the market median, and snapshot date. The ranking supports name or slug search, category and chain filters, a watchlist-only switch, and sorting by implied value, TVL, seven-day change, age, or protocol name.
 
-Click a row or activate its protocol button to open the side drawer. The drawer shows the exact dollar estimate, peer basis, factors, protocol details, and the board's six farm steps. Deep links use `slug`, `cat`, `chain`, and `wl=1` query parameters. Search and sort are also shareable through `q` and `sort`.
+Click a row or activate its protocol button to open the side drawer. The drawer shows the exact dollar estimate, which peers supplied the multiple, and how growth, maturity, and chain breadth each adjust the running estimate. It also shows protocol details and the board's six farm steps. Deep links use `slug`, `cat`, `chain`, and `wl=1` query parameters. Search and sort are also shareable through `q` and `sort`.
 
 “Already trading” shows the 24 largest trading records by observed market cap after excluding centralized exchanges for display. It is a separate comparison table. The page loads the generated data with a relative script tag and renders using browser APIs and system fonts. The combined source budget for `index.html`, `app.css`, and `app.js` is 60 KB.
 
@@ -67,3 +67,8 @@ The three 1365 × 900 PNGs exercise the asset and dossier pipeline. `node test/m
 ## 7. Verification
 
 `node test/smoke.mjs` uses the adjacent kit snapshot by default and accepts a positional path to the same snapshot elsewhere. It runs the entry into two fresh output directories, compares the board, data script, and dossier byte for byte, then checks ranking, watchlist coverage, valuation factors, farm steps, dashboard assets, screenshot files, and the vendor checksum. It also rebuilds the dossier with the scorer's text cap.
+
+## Revision notes (pass 2)
+
+- Farm steps give separate capital and fee estimates and state the weekly schedule so readers can gauge the commitment before opening a position.
+- The detail drawer explains the peer multiple and the effect of each adjustment using the existing valuation fields, so readers can trace the estimate from snapshot TVL to implied value.

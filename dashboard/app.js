@@ -14,6 +14,7 @@
   const wholeDollars = new Intl.NumberFormat('en-US', {
     style: 'currency', currency: 'USD', maximumFractionDigits: 0,
   });
+  const effectPercent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 });
 
   function dollars(value) {
     if (value == null) return '—';
@@ -165,26 +166,63 @@
     </tr>`;
   }
 
-  function openDetail(slug) {
-    const row = rowsBySlug.get(slug);
-    if (!row) return;
+  function factorEffect(multiplier) {
+    if (multiplier === 1) return 'Leaves the running estimate unchanged.';
+    const delta = Math.abs(multiplier - 1);
+    const amount = delta < 0.0001 ? 'less than 0.01%' : effectPercent.format(delta);
+    return `${multiplier > 1 ? 'Raises' : 'Lowers'} the running estimate by ${amount}.`;
+  }
+
+  function detailFactors(row) {
     const model = row.model;
-    const peers = model.multiple_own_category
-      ? `Median of ${model.multiple_sample} category peers`
-      : `Market median · ${model.multiple_sample} category peers`;
-    const age = row.age_days === null ? `${radar.model.unknown_age_days}d assumed` : `${row.age_days}d`;
-    const factors = [
+    const settings = radar.model;
+    const multiple = (value) => `×${value.toFixed(4)}`;
+    let peers = `Uses the median market-cap-to-TVL ratio across ${radar.live_count} trading peers in the market.`;
+    if (model.multiple_own_category) {
+      peers = `Uses the median market-cap-to-TVL ratio from ${model.multiple_sample} trading peers in this category.`;
+    } else if (radar.live_count === 0) {
+      peers = 'Uses the model minimum because no trading peers have both positive market cap and TVL.';
+    }
+    if (radar.live_count > 0 && [settings.multiple_min, settings.multiple_max].includes(model.category_multiple)) {
+      peers += ` The model bounds the multiple to ${settings.multiple_min}–${settings.multiple_max}.`;
+    }
+
+    const growthPct = `${model.growth_pct.toFixed(2)}%`;
+    let growth = `Uses the reported 7-day TVL change of ${growthPct}.`;
+    if (row.change_7d === null) {
+      growth = `Uses ${growthPct} change because 7-day TVL change was unreported.`;
+    } else if (row.change_7d !== model.growth_pct) {
+      growth = `Limits the reported 7-day TVL change of ${row.change_7d.toFixed(2)}% to ${growthPct}.`;
+    }
+
+    const age = row.age_days ?? settings.unknown_age_days;
+    let maturity = row.age_days === null
+      ? `Assumes ${age} days of tracking because the first tracked date was unavailable.`
+      : `The protocol was first tracked ${age} ${age === 1 ? 'day' : 'days'} before the snapshot.`;
+    if (age > settings.maturity_days) {
+      maturity += ` This factor reaches full weight at ${settings.maturity_days} days.`;
+    }
+    const chainCount = row.chains.length;
+    const breadth = `The snapshot lists ${chainCount} ${chainCount === 1 ? 'chain' : 'chains'}.`;
+    const breadthLimit = chainCount > settings.breadth_max_chains + 1
+      ? ` The model credits at most ${settings.breadth_max_chains} extra chains.` : '';
+
+    return [
       ['Snapshot TVL', wholeDollars.format(row.tvl_usd)],
-      ['Peer multiple', `×${model.category_multiple.toFixed(4)} · ${peers}`],
-      ['Base value', wholeDollars.format(model.base_value_usd)],
-      ['Momentum', `${model.growth_pct.toFixed(2)}% used · ×${model.growth_multiplier.toFixed(4)}`],
-      ['Maturity', `${age} · ×${model.maturity_multiplier.toFixed(4)}`],
-      ['Breadth', `${row.chains.length} chains · ×${model.breadth_multiplier.toFixed(4)}`],
+      ['Peer multiple', multiple(model.category_multiple), peers],
+      ['Base value', wholeDollars.format(model.base_value_usd), 'The peer multiple times snapshot TVL gives this starting estimate. Each factor below applies to the result above it.'],
+      ['Growth (momentum)', multiple(model.growth_multiplier), `${growth} ${factorEffect(model.growth_multiplier)}`],
+      ['Maturity', multiple(model.maturity_multiplier), `${maturity} ${factorEffect(model.maturity_multiplier)}`],
+      ['Chain breadth', multiple(model.breadth_multiplier), `${breadth}${breadthLimit} ${factorEffect(model.breadth_multiplier)}`],
       ['Implied token value', wholeDollars.format(row.implied_value_usd)],
-      ['Observed 7-day TVL change', row.change_7d === null ? 'Unreported' : `${row.change_7d.toFixed(2)}%`],
       ['First tracked', row.listed_at ?? 'Unreported'],
       ['Snapshot token status', 'No token recorded'],
     ];
+  }
+
+  function openDetail(slug) {
+    const row = rowsBySlug.get(slug);
+    if (!row) return;
     get('detail-heading').innerHTML = `
       <h2 id="detail-title">#${row.rank} ${escapeHtml(row.name)}${watchBadge(row)}</h2>
       <p>${escapeHtml(row.slug)} · ${escapeHtml(categoryOf(row))}</p>
@@ -192,8 +230,9 @@
     get('detail-content').innerHTML = `
       <section aria-labelledby="value-heading">
         <h3 id="value-heading">Valuation breakdown</h3>
-        <dl class="detail-factors">${factors.map(([name, value]) =>
-          `<div><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
+        <dl class="detail-factors">${detailFactors(row).map(([name, value, note]) => `
+          <div><dt>${escapeHtml(name)}</dt><dd>${escapeHtml(value)}</dd>
+          ${note ? `<dd class="factor-note">${escapeHtml(note)}</dd>` : ''}</div>`).join('')}</dl>
       </section>
       <section aria-labelledby="farm-heading">
         <h3 id="farm-heading">Farm plan</h3>

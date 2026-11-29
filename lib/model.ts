@@ -129,15 +129,13 @@ function score(protocol: SnapshotProtocol, asOf: string, market: ReturnType<type
   };
 }
 
-const GAS_ESTIMATES = new Map([
-  ['Ethereum', 'about $12 in gas on Ethereum mainnet'],
-  ['Solana', 'under $1 in Solana fees'],
-  ['Base', 'about $0.50 in gas on Base'],
-  ['Arbitrum', 'about $0.50 in gas on Arbitrum'],
-  ['Optimism', 'about $0.50 in gas on Optimism'],
-  ['BSC', 'about $1 in gas on BSC'],
-  ['Polygon', 'under $0.50 in gas on Polygon'],
-  ['Avalanche', 'about $1 in gas on Avalanche'],
+// Planning allowances per submitted transaction, in USD.
+const GAS_USD = new Map([
+  ['Ethereum', 6], ['Bitcoin', 3],
+  ['Avalanche', 1], ['Binance', 0.50], ['BSC', 0.50],
+  ['Arbitrum', 0.30], ['Optimism', 0.30], ['Base', 0.20], ['Polygon', 0.15],
+  ['Hyperliquid L1', 0.15], ['Sui', 0.15], ['Monad', 0.15],
+  ['Solana', 0.10], ['Stellar', 0.05], ['Ripple', 0.05],
 ]);
 
 function capitalFor(tvl: number): number {
@@ -147,82 +145,176 @@ function capitalFor(tvl: number): number {
   return 50;
 }
 
-function positionAction(protocol: SnapshotProtocol, budget: number, chain: string): string {
-  const venue = `${protocol.name} on ${chain}`;
-  const capital = `$${budget}`;
-  const category = protocol.category?.toLowerCase() ?? '';
-  if (/lend|cdp|collateral/.test(category)) {
-    return `Supply ${capital} of USDC to ${venue}. Where borrowing is available, borrow a small amount against the deposit and repay it once`;
+type FarmAction = { action: string; transactions: number; minutes: number };
+type FarmActivity = {
+  capital: string | null;
+  weeks: number;
+  open: FarmAction;
+  weekly: FarmAction;
+  exit: FarmAction;
+};
+
+function farmActivity(category: string | null): FarmActivity {
+  switch (category) {
+    case 'Lending':
+    case 'Uncollateralized Lending':
+      return {
+        capital: 'in supplied assets', weeks: 4,
+        open: { action: 'Choose a supply market with available withdrawal liquidity. Supply a supported stable asset if the market accepts deposits from your wallet and the minimum fits the budget', transactions: 2, minutes: 15 },
+        weekly: { action: 'check the supply balance, earned interest, and available withdrawal liquidity', transactions: 0, minutes: 8 },
+        exit: { action: 'withdraw the supplied balance and record the interest received', transactions: 1, minutes: 10 },
+      };
+    case 'CDP':
+    case 'CDP Manager':
+      return {
+        capital: 'in collateral', weeks: 3,
+        open: { action: 'Preview the minimum mint, stability fee, and liquidation price. Open a position only if you can keep minted debt below 20% of your collateral value. Keep the proceeds available for repayment', transactions: 3, minutes: 25 },
+        weekly: { action: 'check the collateral ratio and repay part of the debt if the buffer has shrunk', transactions: 1, minutes: 15 },
+        exit: { action: 'repay the debt plus accrued fees, then release the collateral', transactions: 2, minutes: 15 },
+      };
+    case 'Dexs':
+    case 'Liquidity Manager':
+      return {
+        capital: 'in pool liquidity', weeks: 3,
+        open: { action: 'Choose an active pool that accepts assets you hold. Preview both deposit amounts and the exit quote, then deposit and save the liquidity receipt', transactions: 3, minutes: 20 },
+        weekly: { action: 'check earned fees and whether the position is in range. Collect fees if they exceed the transaction fee', transactions: 1, minutes: 12 },
+        exit: { action: 'remove the liquidity and log both asset balances and any fees received', transactions: 2, minutes: 15 },
+      };
+    case 'Derivatives':
+    case 'Interest Rate Derivatives':
+      return {
+        capital: 'in margin', weeks: 2,
+        open: { action: 'Preview the smallest order and its round-trip fees. If you can fully cover its exposure with your margin budget, open and close the position in one session and record the fill prices', transactions: 4, minutes: 25 },
+        weekly: { action: 'review fills and compare the realized fees with a fresh order preview', transactions: 0, minutes: 15 },
+        exit: { action: 'check for open orders and withdraw unused margin', transactions: 1, minutes: 10 },
+      };
+    case 'Risk Curators':
+    case 'Onchain Capital Allocator':
+      return {
+        capital: 'in vault shares', weeks: 4,
+        open: { action: 'Find a vault that lists this curator or allocator. Check its underlying markets, deposit cap, and withdrawal queue, then deposit a supported asset and save the share balance', transactions: 2, minutes: 20 },
+        weekly: { action: 'check for changes in the largest allocation and preview redemption of your share balance', transactions: 0, minutes: 12 },
+        exit: { action: 'redeem the shares or enter the withdrawal queue and record the claim date shown in the app', transactions: 2, minutes: 12 },
+      };
+    case 'Yield':
+    case 'Yield Aggregator':
+    case 'Basis Trading':
+    case 'CeDeFi':
+    case 'Farm':
+    case 'Leveraged Farming':
+      return {
+        capital: 'in a receipt-bearing position', weeks: 4,
+        open: { action: 'Select a live vault or farm that accepts an asset you hold. Read how it earns yield and check the exit terms, then deposit within the budget without adding leverage', transactions: 2, minutes: 20 },
+        weekly: { action: 'compare the redemption quote with the original deposit and record any earned rewards shown in the app', transactions: 0, minutes: 10 },
+        exit: { action: 'request redemption and note when the resulting balance can be collected if the strategy has a cooldown', transactions: 2, minutes: 12 },
+      };
+    case 'RWA':
+      return {
+        capital: 'in subscription principal if eligible', weeks: 6,
+        open: { action: 'Check investor eligibility, minimum subscription, and redemption windows. If eligible and within budget, subscribe to a listed asset and keep the receipt', transactions: 2, minutes: 30 },
+        weekly: { action: 'record the latest reported share price and check the cutoff for the next redemption window', transactions: 0, minutes: 10 },
+        exit: { action: 'submit a redemption at the next eligible window and record expected settlement', transactions: 2, minutes: 15 },
+      };
+    case 'Staking Pool':
+    case 'Restaking':
+    case 'Collateral Markets':
+      return {
+        capital: 'in staked assets', weeks: 5,
+        open: { action: 'Check the posted unbonding period and exposure to slashing. Select a pool with a minimum below the budget, then stake and record the receipt or delegation', transactions: 2, minutes: 20 },
+        weekly: { action: 'check the active stake and any change to unbonding terms or validator status', transactions: 0, minutes: 10 },
+        exit: { action: 'start unbonding and record the first day you can withdraw', transactions: 2, minutes: 10 },
+      };
+    case 'Prediction Market':
+      return {
+        capital: 'as a maximum position size', weeks: 2,
+        open: { action: 'Choose a market scheduled to settle within the review period. Read its resolution criteria and preview the spread before placing a small position within the budget', transactions: 2, minutes: 20 },
+        weekly: { action: 'review the resolution status and compare the quoted exit price with your entry price', transactions: 0, minutes: 12 },
+        exit: { action: 'redeem any settled payout, or review the sell quote if the market is still open', transactions: 1, minutes: 10 },
+      };
+    case 'Insurance':
+      return {
+        capital: 'for the cover premium', weeks: 4,
+        open: { action: 'Compare cover terms, exclusions, and the premium for the review period. Buy cover only if the premium fits the budget, then save the policy receipt', transactions: 2, minutes: 20 },
+        weekly: { action: 'check that the policy is active and record the expiry date and any changes to coverage', transactions: 0, minutes: 8 },
+        exit: { action: 'record the expiry date and check for any renewal instructions', transactions: 0, minutes: 5 },
+      };
+    case 'Stablecoin Wrapper':
+    case 'Dual-Token Stablecoin':
+    case 'Anchor BTC':
+    case 'Decentralized BTC':
+    case 'Indexes':
+      return {
+        capital: 'in the underlying asset', weeks: 3,
+        open: { action: 'Preview both mint and redeem quotes for the asset, including any minimum or cooldown. Mint a small balance only if the reverse route is available within budget', transactions: 2, minutes: 18 },
+        weekly: { action: 'check the balance and the reverse quote for redeeming to the underlying asset', transactions: 0, minutes: 8 },
+        exit: { action: 'redeem the minted units and compare the assets returned with the entry quote', transactions: 2, minutes: 12 },
+      };
+    case 'Chain':
+    case 'Payments':
+    case 'Cross Chain Bridge':
+      return {
+        capital: 'as a transfer budget', weeks: 2,
+        open: { action: 'Preview a transfer to an address you control or between two supported networks. Check the minimum and total route fee, then send the smallest supported amount within the budget', transactions: 2, minutes: 18 },
+        weekly: { action: 'check transaction finality and save the destination receipt and settled amount', transactions: 0, minutes: 6 },
+        exit: { action: 'preview the return route and transfer the remaining test balance back if the fee fits the budget', transactions: 2, minutes: 12 },
+      };
+    default:
+      return {
+        capital: null, weeks: 2,
+        open: { action: 'Open the official product or test interface. Find a documented wallet action and preview its requirements, minimum, and fees before signing anything', transactions: 0, minutes: 15 },
+        weekly: { action: 'recheck the requirements and try the documented action in a public test environment if one is listed', transactions: 0, minutes: 10 },
+        exit: { action: 'save the test receipt or the requirements for a live action and disconnect the wallet', transactions: 0, minutes: 5 },
+      };
   }
-  if (category === 'dexs' || category === 'leveraged farming') {
-    return `Provide ${capital} of liquidity to a heavily used pool at ${venue}. For a two-asset pool, split the capital between the required assets and keep the LP position open`;
-  }
-  if (/perpetual|derivative|option/.test(category)) {
-    return `Set aside ${capital} of USDC as margin at ${venue}, place a small hedged trade, then close it after a day and record the settlement`;
-  }
-  if (/curator|allocator/.test(category)) {
-    return `Deposit ${capital} into a curated vault at ${venue} and retain the vault shares in the farming wallet`;
-  }
-  if (category.includes('yield')) {
-    return `Deposit ${capital} into the main yield vault at ${venue} and hold the shares while yield accrues`;
-  }
-  if (category === 'indexes') {
-    return `Choose a tracked index at ${venue}, allocate ${capital} to its index shares, and hold the shares in the farming wallet`;
-  }
-  if (category.includes('rwa')) {
-    return `Use the official app for ${venue} to mint ${capital} of its yield-bearing asset and keep it in the farming wallet`;
-  }
-  if (category.includes('insurance')) {
-    return `Use ${capital} to buy cover at ${venue} and keep the policy active through the planned hold`;
-  }
-  if (category.includes('prediction')) {
-    return `Fund the wallet with ${capital} and place one position in a liquid market at ${venue}, then record its settlement`;
-  }
-  if (category.includes('stable')) {
-    return `Mint or deposit ${capital} of the supported stable asset at ${venue} and hold the resulting balance`;
-  }
-  return `Use the official app for ${venue} to make a ${capital} deposit and keep the position open`;
 }
 
-export function farmSteps(protocol: SnapshotProtocol, age: number | null): string[] {
-  const chain = protocol.chains[0] ?? 'its main chain';
-  const capital = capitalFor(protocol.tvl_usd);
-  const days = age ?? MODEL.unknown_age_days;
-  const hold = days < 180 ? 60 : days < 365 ? 45 : 30;
-  const gas = GAS_ESTIMATES.get(chain) ?? 'about $2 in gas';
+export function farmSteps({ slug, category, chains, tvl_usd }: Pick<SnapshotProtocol, 'slug' | 'category' | 'chains' | 'tvl_usd'>): string[] {
+  const chain = chains[0]?.trim() ?? '';
+  const chainLabel = chain ? `on ${chain}` : 'on a supported chain';
+  const gas = GAS_USD.get(chain) ?? 2;
+  const { capital, weeks, open, weekly, exit } = farmActivity(category);
+
+  function feeEstimate(transactions: number): string {
+    if (transactions === 0) return '$0 in mainnet transaction fees';
+    const amount = (gas * transactions).toFixed(2).replace(/\.00$/, '');
+    return `about $${amount} in network fees`;
+  }
 
   const steps = [
     [
-      'Create a dedicated wallet, write its recovery phrase on paper, and keep it offline',
-      'no transaction fee', '10 minutes',
+      `Find the official app for ${slug} ${chainLabel}. Set up a dedicated wallet, keep the recovery phrase offline, and check the app's fee quote before funding it`,
+      '$0 to set up the wallet', '10 minutes',
     ],
     [
-      positionAction(protocol, capital, chain),
-      `$${capital} in capital plus ${gas}`, '15 minutes to set up',
+      open.action,
+      capital ? `up to $${capitalFor(tvl_usd)} ${capital} plus ${feeEstimate(open.transactions)}` : 'no capital needed, $0 in mainnet transaction fees',
+      `${open.minutes} minutes of hands-on setup`,
     ],
     [
-      `Once a week, repeat a supported action in the ${protocol.name} app on ${chain}, such as depositing, repaying a borrow, swapping, or voting`,
-      `${gas} per week`, '10 minutes per week',
+      `Once a week for ${weeks} weeks, ${weekly.action}`,
+      weekly.transactions ? `$0 to check, ${feeEstimate(weekly.transactions)} if you transact` : feeEstimate(0),
+      `${weekly.minutes} minutes per week for ${weeks} weeks`,
     ],
     [
-      `Keep the main position or its receipt for ${hold} days to leave a record across multiple weekly snapshots`,
-      `up to $${capital} committed`, `${hold} days`,
+      'Before closing the plan, check the official app for published rewards, eligible actions, and claim dates. Save the status shown for your wallet',
+      '$0 to check eligibility', '8 minutes',
     ],
     [
-      `Before withdrawing, check the points or rewards page in the official ${protocol.name} app. Use its published claim link and reject requests for a claim payment or recovery phrase`,
-      'free to check', '10 minutes',
+      `After week ${weeks}, ${exit.action}`,
+      exit.transactions ? `${feeEstimate(exit.transactions)} if you transact` : feeEstimate(0),
+      `${exit.minutes} minutes of hands-on work${exit.transactions ? ' plus any settlement wait' : ''}`,
     ],
     [
-      'Log the wallet address, dates, and transaction hashes for deposits, follow-ups, and withdrawals so you can reconcile the position',
-      'no transaction fee', '5 minutes',
+      'Log the wallet, dates, and transaction hashes or quotes. Compare the closing balance with the starting amount and tally the actual fees',
+      '$0 to update the log', '5 minutes',
     ],
   ];
 
   return steps.map(([action, cost, time]) => {
-    const suffix = `. Cost: ${cost}. Time: ${time}.`;
-    const limit = 600 - suffix.length;
-    const description = action.length > limit ? `${action.slice(0, limit - 1).trimEnd()}…` : action;
-    return `${description}${suffix}`.trim();
+    const estimates = ` Cost: ${cost}. Time: ${time}.`;
+    const limit = 600 - estimates.length - 1;
+    const description = action.length > limit ? `${action.slice(0, limit).trimEnd()}…` : `${action}.`;
+    return `${description}${estimates}`;
   });
 }
 
@@ -238,7 +330,7 @@ export function buildRadar(snapshot: Snapshot) {
         token_status: 'pre-token' as const,
         watchlist: watchlist.has(slug),
         ...result,
-        farm_steps: farmSteps(protocol, result.age_days),
+        farm_steps: farmSteps(protocol),
       };
     })
     .sort((a, b) => b.implied_value_usd - a.implied_value_usd || compareSlug(a.slug, b.slug))

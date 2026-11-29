@@ -198,9 +198,10 @@ button.protocol-name {
 }
 .drawer-header p { margin-top: 5px; color: var(--muted); font-size: 13px; }
 .drawer section { margin-top: 18px; }
-.detail-factors div { display: grid; grid-template-columns: 1fr 1.35fr; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.detail-factors div { display: grid; grid-template-columns: 1fr 1.35fr; gap: 3px 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .detail-factors dt { color: var(--muted); }
 .detail-factors dd { text-align: right; font-variant-numeric: tabular-nums; }
+.detail-factors .factor-note { grid-column: 1 / -1; text-align: left; color: var(--muted); }
 .detail-factors, .drawer ol { font-size: 13px; }
 .drawer ol { margin: 7px 0 0; padding-left: 21px; }
 .drawer li { padding-left: 3px; margin-bottom: 9px; }

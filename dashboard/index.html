@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Token Radar</title>
+  <link rel="stylesheet" href="app.css">
+  <script defer src="../data.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div class="brand">
+        <span class="radar-icon" aria-hidden="true"></span>
+        <div>
+          <h1>Token Radar</h1>
+          <p>Protocols that record no token, ranked by implied value.</p>
+        </div>
+      </div>
+      <p class="snapshot" id="provenance"></p>
+    </header>
+
+    <p id="unavailable" class="model-note" hidden>Run the entry point to generate dashboard data, then open the dashboard in the output directory.</p>
+    <noscript><p class="model-note">Enable JavaScript to use the radar.</p></noscript>
+
+    <div id="dashboard" hidden>
+      <dl class="stats" id="stats" aria-label="Snapshot statistics"></dl>
+      <details class="model-note">
+        <summary>How implied value is calculated</summary>
+        <p id="method"></p>
+      </details>
+
+      <section class="ranked" aria-labelledby="ranked-heading">
+        <div class="section-heading">
+          <h2 id="ranked-heading">Launch watch</h2>
+          <p id="count" role="status"></p>
+        </div>
+        <div class="controls" role="group" aria-label="Filter and sort the board">
+          <label class="search">Search
+            <input id="search" type="search" placeholder="Protocol name or slug" autocomplete="off">
+          </label>
+          <label>Category <select id="category"></select></label>
+          <label>Chain <select id="chain"></select></label>
+          <label>Sort by
+            <select id="sort">
+              <option value="rank">Implied value</option>
+              <option value="tvl">TVL</option>
+              <option value="growth">7-day TVL change</option>
+              <option value="age">Age</option>
+              <option value="name">Protocol name</option>
+            </select>
+          </label>
+          <label class="toggle"><input id="watchlist" type="checkbox"> Watchlist only</label>
+        </div>
+
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable ranking">
+          <table class="board">
+            <thead>
+              <tr>
+                <th scope="col" class="number">Rank</th>
+                <th scope="col">Protocol</th>
+                <th scope="col">Category</th>
+                <th scope="col">Chains</th>
+                <th scope="col" class="number">TVL</th>
+                <th scope="col" class="number">7d</th>
+                <th scope="col" class="number">Age</th>
+                <th scope="col" class="number">Implied value</th>
+                <th scope="col">Model factors</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="live" aria-labelledby="live-heading">
+        <div class="section-heading">
+          <h2 id="live-heading">Already trading</h2>
+          <p>Observed market caps</p>
+        </div>
+        <p class="section-note">The largest trading protocols in the snapshot, ordered by market cap. Trading peers supply the multiples used on the radar.</p>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable trading comparison">
+          <table class="board">
+            <thead>
+              <tr>
+                <th scope="col">Protocol</th>
+                <th scope="col">Symbol</th>
+                <th scope="col">Category</th>
+                <th scope="col" class="number">Market cap</th>
+                <th scope="col" class="number">TVL</th>
+                <th scope="col" class="number">7d</th>
+              </tr>
+            </thead>
+            <tbody id="live-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="detail" class="drawer" aria-labelledby="detail-title">
+    <header class="drawer-header">
+      <form method="dialog"><button type="submit" id="close-detail">Close</button></form>
+      <div id="detail-heading"></div>
+    </header>
+    <div id="detail-content"></div>
+  </dialog>
+</body>
+</html>

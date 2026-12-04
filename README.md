@@ -19,4 +19,4 @@ Open `out/dashboard/index.html` in a browser. Add `?slug=<slug>` to open a detai
 
 If your browser restricts address bar updates for local files, serve `out/` over local HTTP to keep the URL in sync with the controls.
 
-The PNGs in `screenshots/` are pipeline fixtures pending browser captures.
+The PNGs in `screenshots/` show the dashboard rendered from the sealed snapshot data: the ranked board (1-board), the detail drawer for the top-ranked protocol (2-detail), and a category-filtered board (3-filtered).
